@@ -3,7 +3,7 @@ library(openxlsx)
 library(rstatix)
 
 #Calling table
-vir <- read.csv("/home/isabel.ribeiro/LACTAS-HELISSON-01/pibic/testes_estatisticos/input_vir.csv")
+vir <- read.csv("statistical_input_virulence.csv)
 
 #Number of genomes per group
 total <- c(Environment=209, Animal=83, Hospital=118, Human=684)
@@ -88,10 +88,43 @@ result_fisher$P_adj <- p.adjust(result_fisher$P_value, method = "fdr")
 #Message with the total number of comparisons performed
 cat("Total comparisons performed:", comparison_counter, "\n")
 
+#FCR-adjusted confidence interval
+alpha <- 0.05
+result_fisher$Significant <- result_fisher$P_adj < alpha
+
+m <- comparison_counter                      
+R <- sum(result_fisher$Significant)         
+conf_adj <- if (R > 0) 1 - (R * alpha / m) else 1 - alpha
+
+result_fisher$Conf_level_adj <- conf_adj
+result_fisher$IC_adj_inf <- NA_real_
+result_fisher$IC_adj_sup <- NA_real_
+
+#Calculate adjusted CI
+for (i in seq_len(nrow(result_fisher))) {
+  gene   <- result_fisher$Gene[i]
+  group1 <- result_fisher$Group1[i]
+  group2 <- result_fisher$Group2[i]
+  
+  presence <- setNames(vir[[gene]], vir$Group)
+  absence  <- total[names(presence)] - presence
+  
+  tab <- rbind(Presence = presence[c(group2, group1)],
+               Absence  = absence[c(group2, group1)])
+  
+  ft_adj <- fisher.test(tab, conf.level = conf_adj)
+  result_fisher$IC_adj_inf[i] <- ft_adj$conf.int[1]
+  result_fisher$IC_adj_sup[i] <- ft_adj$conf.int[2]
+}
+result_fisher <- result_fisher[, c("Gene", "Group1", "Group2", "Odds_Ratio",
+                                   "IC95_inf", "IC95_sup",
+                                   "Conf_level_adj", "IC_adj_inf", "IC_adj_sup",
+                                   "P_value", "P_adj", "Significant")]
+                                   
 #Saving result file
 write.csv(
   result_fisher,
-  "/home/isabel.ribeiro/LACTAS-HELISSON-01/pibic/testes_estatisticos/output_artigo_vir_rtp1.csv",
+  "virulence_results_fisher_test.csv",
   row.names = FALSE
 )
 
